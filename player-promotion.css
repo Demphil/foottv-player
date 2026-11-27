@@ -1,0 +1,10 @@
+.player-app-promotion {
+  width: 100%;
+  margin-bottom: 16px;
+  transform: none;
+}
+
+html.embedded-view .player-app-promotion {
+  display: none !important;
+}
+.player-app-promotion[hidden] { display: none !important; }

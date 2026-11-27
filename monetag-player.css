@@ -1,0 +1,10 @@
+.monetag-play-shield { position:absolute; inset:0 0 52px; z-index:5; width:100%; border:0; border-radius:0; background:transparent; color:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; cursor:pointer; gap:8px; }
+.monetag-play-shield[hidden], .player-quality-buttons[hidden] { display:none!important; }
+.monetag-play-icon { display:grid; place-items:center; width:64px; height:64px; border-radius:50%; background:#154638e6; border:1px solid #9be4c080; box-shadow:0 6px 24px #0005; pointer-events:none; transform:translateY(26px); }
+.monetag-play-icon svg { width:25px; height:25px; fill:currentColor; transform:translateX(2px); }
+.player-container:has(.monetag-play-shield:not([hidden])) .plyr__control--overlaid { visibility:hidden; }
+@media(max-width:600px) { .monetag-play-icon { width:56px; height:56px; } }
+.monetag-play-shield:focus-visible { outline:2px solid #f4d16c; outline-offset:-5px; }
+.player-quality-buttons { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 0; }
+.player-quality-buttons button { min-width:88px; min-height:36px; padding:6px 12px; background:#152328; border:1px solid #68847c; border-radius:6px; color:#fff; font-size:13px; cursor:pointer; }
+.player-quality-buttons button[aria-pressed=true] { border-color:#f4d16c; color:#f4d16c; }

@@ -1,0 +1,4 @@
+.aws-event-servers{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:10px 0}
+.aws-event-servers button{min-height:38px;min-width:100px;padding:7px 16px;border:1px solid #39816b;border-radius:6px;background:#152d26;color:#e8fff5;font-family:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.aws-event-servers button[aria-pressed="true"]{background:#50c49a;color:#081c14;border-color:#75dcb7}
+.aws-event-servers button:focus-visible{outline:2px solid #f5da79;outline-offset:3px}
