@@ -134,7 +134,7 @@
       routes = next; selected = choice >= 0 ? choice : Math.min(selected, routes.length - 1); render(body.event);
       if (!background || active || video.readyState < 2) connect(selected, force || (active && previous !== routes[selected].proxyUrl));
       const expiry = Date.parse(body.expiresAt);
-      timer = setTimeout(() => refresh({ background: true }), Number.isFinite(expiry) ? Math.max(10000, expiry - Date.now() - 15000) : 60000);
+      timer = setTimeout(() => refresh({ background: true }), Number.isFinite(expiry) ? Math.max(10000, expiry - Date.now() - 90000) : 60000);
       return active;
     } catch { return false; }
     finally {
