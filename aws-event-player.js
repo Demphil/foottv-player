@@ -5,7 +5,7 @@
   const video = document.getElementById('video');
   const container = document.getElementById('player-container');
   const status = document.getElementById('status');
-  let instance, controller, timer, matchId, routes = [], selected = 0, active = false, stopped = false, failures = 0;
+  let instance, controller, timer, matchId, routes = [], selected = 0, active = false, waiting = false, stopped = false, failures = 0;
   let bar;
   const hide = () => { status.hidden = true; status.style.display = 'none'; };
   const show = text => { status.hidden = false; status.style.display = ''; status.textContent = text; };
@@ -35,7 +35,7 @@
     if (stopped || !routes[index]) return;
     const changed = instance?.url !== routes[index].proxyUrl;
     if (!force && !changed && video.readyState >= 2) return;
-    selected = index; instance?.destroy(); instance = null; active = true;
+    selected = index; instance?.destroy(); instance = null; active = true; waiting = false;
     [...bar.children].forEach((button, item) => button.setAttribute('aria-pressed', String(item === index)));
     show('جاري تحميل البث...');
     if (Hls.isSupported()) {
@@ -64,6 +64,11 @@
       });
       const body = await response.json();
       if (controller !== request || stopped) return false;
+      if (response.status === 503 && body.error?.code === 'STREAM_PREPARING' && (waiting || (!background && video.readyState < 2))) {
+        waiting = true; show('يجري تجهيز البث، سيبدأ التشغيل تلقائيًا.');
+        timer = setTimeout(() => refresh({ background: true }), 15000);
+        return true;
+      }
       const next = Array.isArray(body.routes) ? body.routes.filter(validRoute).slice(0, 24) : [];
       if (!response.ok || !body.ok || body.matchId !== matchId || !next.length) return false;
       const previous = routes[selected]?.proxyUrl;
@@ -79,7 +84,7 @@
     }
   }
   window.KoraAwsRoutes = Object.freeze({
-    isActive: () => active,
+    isActive: () => active || waiting,
     async tryStart(id) { if (!id || stopped) return false; matchId = id; return refresh({ force: true }); }
   });
   video.addEventListener('playing', () => { if (active) { hide(); failures = 0; } });
