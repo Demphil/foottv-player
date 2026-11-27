@@ -5,7 +5,8 @@
   const video = document.getElementById('video');
   const container = document.getElementById('player-container');
   const status = document.getElementById('status');
-  let instance, controller, timer, matchId, routes = [], selected = 0, active = false, waiting = false, stopped = false, failures = 0;
+  let instance, controller, timer, pictureTimer, matchId, routes = [], selected = 0, active = false, waiting = false, stopped = false, failures = 0;
+  const pictureFailures = new Set();
   let bar;
   const hide = () => { status.hidden = true; status.style.display = 'none'; };
   const show = text => { status.hidden = false; status.style.display = ''; status.textContent = text; };
@@ -35,6 +36,7 @@
     if (stopped || !routes[index]) return;
     const changed = instance?.url !== routes[index].proxyUrl;
     if (!force && !changed && video.readyState >= 2) return;
+    clearTimeout(pictureTimer); pictureTimer = null;
     selected = index; instance?.destroy(); instance = null; active = true; waiting = false;
     [...bar.children].forEach((button, item) => button.setAttribute('aria-pressed', String(item === index)));
     show('جاري تحميل البث...');
@@ -72,6 +74,7 @@
       const next = Array.isArray(body.routes) ? body.routes.filter(validRoute).slice(0, 24) : [];
       if (!response.ok || !body.ok || body.matchId !== matchId || !next.length) return false;
       const previous = routes[selected]?.proxyUrl;
+      for (const failed of pictureFailures) if (!next.some(route => route.proxyUrl === failed)) pictureFailures.delete(failed);
       routes = next; selected = Math.min(selected, routes.length - 1); render(body.event);
       if (!background || active || video.readyState < 2) connect(selected, force || (active && previous !== routes[selected].proxyUrl));
       const expiry = Date.parse(body.expiresAt);
@@ -87,6 +90,19 @@
     isActive: () => active || waiting,
     async tryStart(id) { if (!id || stopped) return false; matchId = id; return refresh({ force: true }); }
   });
-  video.addEventListener('playing', () => { if (active) { hide(); failures = 0; } });
-  window.addEventListener('pagehide', () => { stopped = true; clearTimeout(timer); controller?.abort(); instance?.destroy(); }, { once: true });
+  video.addEventListener('playing', () => {
+    if (!active) return;
+    hide(); failures = 0; clearTimeout(pictureTimer);
+    if (video.videoWidth > 0 || routes.length < 2) return;
+    const route = routes[selected]?.proxyUrl;
+    pictureTimer = setTimeout(() => {
+      pictureTimer = null;
+      if (stopped || video.videoWidth > 0 || routes[selected]?.proxyUrl !== route) return;
+      pictureFailures.add(route);
+      const next = routes.findIndex(item => !pictureFailures.has(item.proxyUrl));
+      if (next >= 0) connect(next, true);
+      else show('تعذر عرض الصورة. اختر سيرفرًا آخر أو أعد المحاولة.');
+    }, 8000);
+  });
+  window.addEventListener('pagehide', () => { stopped = true; clearTimeout(timer); clearTimeout(pictureTimer); pictureFailures.clear(); controller?.abort(); instance?.destroy(); }, { once: true });
 })();
