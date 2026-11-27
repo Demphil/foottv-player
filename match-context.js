@@ -1,7 +1,8 @@
-/* global currentMatchInfo, renderMatchPanel, cleanScore, cardTotal, updateChannelLabel, escapeHtml */
+/* global currentMatchInfo, renderMatchPanel, cleanScore, cardTotal, updateChannelLabel, escapeHtml, publicMatchId */
 (() => {
   'use strict';
   const origin = 'https://aws-stream.koratv.click';
+  const publicFeed = 'https://raw.githubusercontent.com/Demphil/koratv-web/public-match-feed/site-metadata/matches.json';
   const matchId = new URL(location.href).searchParams.get('match') || '';
   const panel = document.getElementById('match-panel');
   if (!panel || !/^\d{20}$/.test(matchId)) return;
@@ -56,23 +57,47 @@
     sourceLabel.textContent = `${match.dataSource === 'api-football' ? 'API-Football' : 'Kooora'}${time ? ` · آخر تحديث ${time}` : ''}${match.detailsStale || match.snapshotStale ? ' · بيانات محفوظة' : ''}`;
   }
 
+  function scheduleFallback(body) {
+    const age = Date.now() - Date.parse(body.generatedAt || '');
+    if (body.version !== 1 || !Array.isArray(body.matches) || body.matches.length > 5000
+      || !Number.isFinite(age) || age < -300000 || age > 48 * 60 * 60000) return;
+    const matches = body.matches.filter(row => row?.source === 'kooora' && publicMatchId(row.match_id) === matchId);
+    if (matches.length !== 1) return;
+    const row = matches[0], p = row.payload || {};
+    const ended = p.isFinished === true || ['RESULT', 'FT', 'AET', 'PEN'].includes(p.status);
+    const live = p.isLive === true || ['LIVE', '1H', 'HT', '2H', 'ET'].includes(p.status);
+    return { matchId: row.match_id, publicMatchId: matchId, homeTeam: row.home_team, awayTeam: row.away_team,
+      homeLogo: p.homeLogo, awayLogo: p.awayLogo, league: row.league, scheduledAt: row.kickoff_time,
+      score: p.score, playbackState: ended ? 'ended' : live ? 'live' : 'upcoming', liveMinute: p.liveMinute,
+      liveExtraMinute: p.liveExtraMinute, scheduleUpdatedAt: body.generatedAt, snapshotStale: age > 30 * 60000,
+      dataSource: 'kooora', statistics: [], lineups: [], events: [], goals: [], detailStates: {}, detailsState: 'pending' };
+  }
+
+  async function readSnapshot(url, signal) {
+    const response = await fetch(url, { credentials: 'omit', signal, headers: { Accept: 'application/json' } });
+    if (!response.ok || Number(response.headers.get('content-length')) > 2 * 1024 * 1024) throw new Error('Metadata unavailable');
+    return response.json();
+  }
+
   async function poll() {
     clearTimeout(timer);
     if (stopped || document.hidden || request) return;
     const controller = new AbortController(); request = controller;
-    const deadline = setTimeout(() => controller.abort(), 5000);
+    const deadline = setTimeout(() => controller.abort(), 8000);
     let delay = lastMatch?.playbackState === 'ended' ? 15 * 60000 : 120000;
     try {
-      const response = await fetch(`${origin}/site-metadata/match-details.json`, {
-        credentials: 'omit', signal: controller.signal, headers: { Accept: 'application/json' }
-      });
-      if (!response.ok) return;
-      const length = Number(response.headers.get('content-length'));
-      if (length > 2 * 1024 * 1024) return;
-      const body = await response.json();
-      const age = Date.now() - Date.parse(body.generatedAt || '');
-      if (stopped || body.version !== 1 || !Number.isFinite(age) || age < -300000 || age > 48 * 60 * 60000) return;
-      apply(body.matches?.[matchId]);
+      let match;
+      if (location.protocol === 'https:') {
+        try {
+          const body = await readSnapshot(`${origin}/site-metadata/match-details.json`, AbortSignal.any([controller.signal, AbortSignal.timeout(3500)]));
+          const age = Date.now() - Date.parse(body.generatedAt || '');
+          if (body.version === 1 && Number.isFinite(age) && age >= -300000 && age <= 48 * 60 * 60000) match = body.matches?.[matchId];
+        } catch {}
+      }
+      // Public schedule fallback also works while GitHub is issuing the HTTPS certificate.
+      if (!match && !controller.signal.aborted) match = scheduleFallback(await readSnapshot(publicFeed, controller.signal));
+      if (stopped || controller.signal.aborted) return;
+      apply(match);
       delay = lastMatch?.playbackState === 'ended' ? 15 * 60000 : 120000;
     } catch {
       // Keep the last match context; this path never controls video playback.
