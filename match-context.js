@@ -3,6 +3,7 @@
   'use strict';
   const origin = 'https://aws-stream.koratv.click';
   const publicFeed = 'https://raw.githubusercontent.com/Demphil/koratv-web/public-match-feed/site-metadata/matches.json';
+  const publicDetails = 'https://raw.githubusercontent.com/Demphil/foottv-player/player-match-data/match-details.json';
   const matchId = new URL(location.href).searchParams.get('match') || '';
   const panel = document.getElementById('match-panel');
   if (!panel || !/^\d{20}$/.test(matchId)) return;
@@ -54,7 +55,8 @@
       .map(goal => `<span>${escapeHtml(goal.minute ? `${goal.minute}' ` : '')}${escapeHtml(goal.player)}</span>`).join('');
     const at = Date.parse(match.detailsUpdatedAt || match.scheduleUpdatedAt || '');
     const time = Number.isFinite(at) ? new Date(at).toLocaleTimeString('ar-MA', { timeZone: 'Africa/Casablanca', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : '';
-    sourceLabel.textContent = `${match.dataSource === 'api-football' ? 'API-Football' : 'Kooora'}${time ? ` · آخر تحديث ${time}` : ''}${match.detailsStale || match.snapshotStale ? ' · بيانات محفوظة' : ''}`;
+    const shared = match.sourceMode === 'app-cache-only';
+    sourceLabel.textContent = `${match.dataSource === 'api-football' ? 'API-Football' : 'Kooora'}${shared ? ' · ذاكرة التطبيق' : ''}${time ? ` · ${shared ? 'قراءة البيانات' : 'آخر تحديث'} ${time}` : ''}${match.detailsStale || match.snapshotStale ? ' · بيانات محفوظة' : ''}`;
   }
 
   function scheduleFallback(body) {
@@ -90,6 +92,13 @@
       if (location.protocol === 'https:') {
         try {
           const body = await readSnapshot(`${origin}/site-metadata/match-details.json`, AbortSignal.any([controller.signal, AbortSignal.timeout(3500)]));
+          const age = Date.now() - Date.parse(body.generatedAt || '');
+          if (body.version === 1 && Number.isFinite(age) && age >= -300000 && age <= 48 * 60 * 60000) match = body.matches?.[matchId];
+        } catch {}
+      }
+      if (!match && !controller.signal.aborted) {
+        try {
+          const body = await readSnapshot(publicDetails, controller.signal);
           const age = Date.now() - Date.parse(body.generatedAt || '');
           if (body.version === 1 && Number.isFinite(age) && age >= -300000 && age <= 48 * 60 * 60000) match = body.matches?.[matchId];
         } catch {}
