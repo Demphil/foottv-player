@@ -1,1 +1,83 @@
-import{createNotice as e,renderNotice as t,startNotice as n,stopNotice as o}from"./broadcast-notice.js?v=f6c7f80719f9";import{noticeProgress as i,selectNextNotice as c}from"./notice-schedule.js?v=f6c7f80719f9";(()=>{const r=document.getElementById("player-container");if(!r)return;const a=document.getElementById("video");const s=e(r,{onClose:()=>{M();clearTimeout(b);P()},onImage:e=>{m.src=e;l.hidden=false;f.focus()}});const{card:d,media:u}=s;const l=document.createElement("div");l.className="notice-image-viewer";l.hidden=true;l.setAttribute("role","dialog");l.setAttribute("aria-label","صورة الإشعار");const m=document.createElement("img");m.alt="صورة الإشعار";const f=document.createElement("button");f.type="button";f.className="notice-close";f.textContent="×";f.setAttribute("aria-label","إغلاق الصورة");l.append(m,f);r.append(l);function h(){l.hidden=true;if(!d.hidden)u.focus()}f.onclick=h;l.onkeydown=e=>{if(e.key==="Escape")h()};let p,y="",b,I,g=false,v=-1,w=true;let A=i();function E(){const e=activeMatchId||embeddedMatchId;return/^\d{20}$/.test(e)?e:e?publicMatchId(e):""}function S(){return`broadcast-notice:${y}${p?.notices.repeatScope==="match"?":"+E():""}`}function T(){try{const e=JSON.parse(sessionStorage.getItem(S()));if(e)return i(e,p.notices.items)}catch{}return i()}function N(){try{sessionStorage.setItem(S(),JSON.stringify(A))}catch{}}function M(){o(s);d.hidden=true;l.hidden=true}function O(){const e=p?.notices;const t=window.self!==window.top;return Boolean(e?.enabled&&(!e.matchIds.length||e.matchIds.includes(E()))&&!(e.surface==="watch"&&t)&&!(e.surface==="embed"&&!t)&&(!e.onlyWhilePlaying||a&&!a.paused&&!a.ended))}function P(){if(!d.hidden)return;clearTimeout(b);if(!O()||!c(p.notices,A))return;if(!A.nextAt){A.nextAt=Date.now()+(p.notices.firstDelay||0)*1e3;N()}b=setTimeout(x,Math.max(0,A.nextAt-Date.now()))}function x(){clearTimeout(b);M();const e=p?.notices;if(!O())return;if(document.hidden||r.querySelector(".watch-support:not([hidden]), .embed-modal[open]")){b=setTimeout(x,1e3);return}const o=c(e,A);if(!o)return;const{item:i,id:a}=o,d=i.duration||e.duration;const u=i.interval??e.interval;t(s,i,STREAM_API_ORIGIN);n(s,d);A.cursor=o.cursor;A.shown++;A.counts[a]=(A.counts[a]||0)+1;A.nextAt=Date.now()+(d+u)*1e3;N();b=setTimeout(()=>{M();P()},d*1e3)}function R(e){if(!e||e.revision===v)return;v=e.revision;p=e;const t=e.channels[E()];if(g&&t&&t!==I)window.refreshOperatorPlayback?.();I=t;g=true;const n=document.querySelector(".player-app-promotion");if(n)n.hidden=e.notices.showAbovePlayer===false;if(!e.notices.enabled){clearTimeout(b);M();y="";return}if(y!==e.notices.campaign){y=e.notices.campaign;A=T();clearTimeout(b);M();P()}}const _=new EventSource(`${STREAM_API_ORIGIN}/api/broadcast-events`);_.addEventListener("control",e=>{w=false;try{R(JSON.parse(e.data))}catch{}});_.onerror=()=>{w=true};const k=setInterval(()=>{if(!w||document.hidden)return;fetch(`${STREAM_API_ORIGIN}/api/broadcast-control`,{cache:"no-store",signal:AbortSignal.timeout(5e3)}).then(e=>e.ok?e.json():null).then(R).catch(()=>{})},15e3);a?.addEventListener("playing",P);for(const e of["pause","ended"])a?.addEventListener(e,()=>{if(p?.notices.onlyWhilePlaying){clearTimeout(b);M()}});document.addEventListener("visibilitychange",()=>{if(!document.hidden&&d.hidden)P()});window.addEventListener("pagehide",()=>{_.close();clearInterval(k);clearTimeout(b)})})();
+/* global activeMatchId, embeddedMatchId, publicMatchId */
+import { createNotice, renderNotice, startNotice, stopNotice } from './broadcast-notice.js?v=f6c7f80719f9';
+import { noticeProgress, selectNextNotice } from './notice-schedule.js?v=f6c7f80719f9';
+(() => {
+  const api = 'https://aws-stream.koratv.click';
+  const container = document.getElementById('player-container');
+  if (!container) return;
+  const video = document.getElementById('video');
+  let control, campaign = '', timer, revision = -1, disconnected = true, stopped = false, request;
+  let progress = noticeProgress();
+  const view = createNotice(container, { onClose: () => { hide(); schedule(); }, onImage: src => {
+    fullImage.src = src; viewer.hidden = false; dismiss.focus();
+  } });
+  const viewer = document.createElement('div'); viewer.className = 'notice-image-viewer'; viewer.hidden = true;
+  viewer.setAttribute('role', 'dialog'); viewer.setAttribute('aria-label', 'صورة الإشعار');
+  const fullImage = document.createElement('img'); fullImage.alt = 'صورة الإشعار';
+  const dismiss = document.createElement('button'); dismiss.type = 'button'; dismiss.className = 'notice-close';
+  dismiss.textContent = '×'; dismiss.setAttribute('aria-label', 'إغلاق الصورة'); viewer.append(fullImage, dismiss); container.append(viewer);
+  function closeImage() { viewer.hidden = true; if (!view.card.hidden) view.media.focus(); }
+  dismiss.onclick = closeImage; viewer.onkeydown = event => { if (event.key === 'Escape') closeImage(); };
+  function matchKey() { const id = activeMatchId || embeddedMatchId; return /^\d{20}$/.test(id) ? id : id ? publicMatchId(id) : ''; }
+  function storageKey() { return `broadcast-notice:${campaign}${control?.notices.repeatScope === 'match' ? ':' + matchKey() : ''}`; }
+  function save() { try { sessionStorage.setItem(storageKey(), JSON.stringify(progress)); } catch {} }
+  function hide() { clearTimeout(timer); stopNotice(view); view.card.hidden = true; viewer.hidden = true; }
+  function eligible() {
+    const notices = control?.notices, embedded = window.self !== window.top;
+    return !stopped && Boolean(notices?.enabled && (!notices.matchIds.length || notices.matchIds.includes(matchKey()))
+      && !(notices.surface === 'watch' && embedded) && !(notices.surface === 'embed' && !embedded)
+      && (!notices.onlyWhilePlaying || (video && !video.paused && !video.ended)));
+  }
+  function schedule() {
+    if (!view.card.hidden) return;
+    clearTimeout(timer);
+    if (!eligible() || !selectNextNotice(control.notices, progress)) return;
+    if (!progress.nextAt) { progress.nextAt = Date.now() + (control.notices.firstDelay || 0) * 1000; save(); }
+    timer = setTimeout(next, Math.max(0, progress.nextAt - Date.now()));
+  }
+  function next() {
+    hide();
+    if (!eligible()) return;
+    if (document.hidden || container.querySelector('.watch-support:not([hidden]), .embed-modal[open]')) {
+      timer = setTimeout(next, 15000); return;
+    }
+    const selected = selectNextNotice(control.notices, progress);
+    if (!selected) return;
+    const { item, id } = selected, duration = item.duration || control.notices.duration;
+    renderNotice(view, item, api); startNotice(view, duration);
+    progress.cursor = selected.cursor; progress.shown++; progress.counts[id] = (progress.counts[id] || 0) + 1;
+    progress.nextAt = Date.now() + (duration + (item.interval ?? control.notices.interval)) * 1000; save();
+    timer = setTimeout(() => { hide(); schedule(); }, duration * 1000);
+  }
+  function apply(data) {
+    if (stopped || !data?.notices || !Array.isArray(data.notices.items) || !Array.isArray(data.notices.matchIds) || data.revision === revision) return;
+    revision = data.revision; control = data;
+    const above = document.querySelector('.player-app-promotion');
+    if (above) above.hidden = data.notices.showAbovePlayer === false;
+    if (!data.notices.enabled) { hide(); campaign = ''; return; }
+    if (campaign !== data.notices.campaign) {
+      campaign = data.notices.campaign;
+      try { progress = noticeProgress(JSON.parse(sessionStorage.getItem(storageKey()) || 'null'), data.notices.items); }
+      catch { progress = noticeProgress(); }
+      hide(); schedule();
+    }
+  }
+  // Ad updates are independent: never reconnect, pause, mute or replace the video.
+  const events = new EventSource(`${api}/api/broadcast-events`);
+  events.addEventListener('control', event => { disconnected = false; try { apply(JSON.parse(event.data)); } catch {} });
+  events.onerror = () => { disconnected = true; };
+  async function poll() {
+    if (stopped || !disconnected || document.hidden || request) return;
+    const controller = new AbortController(); request = controller;
+    const deadline = setTimeout(() => controller.abort(), 5000);
+    try {
+      const response = await fetch(`${api}/api/broadcast-control`, { cache: 'no-store', credentials: 'omit', signal: controller.signal });
+      if (response.ok) apply(await response.json());
+    } catch {} finally { clearTimeout(deadline); if (request === controller) request = null; }
+  }
+  const fallback = setInterval(poll, 15000); poll();
+  video?.addEventListener('playing', schedule);
+  for (const event of ['pause', 'ended']) video?.addEventListener(event, () => { if (control?.notices.onlyWhilePlaying) hide(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { schedule(); poll(); } });
+  window.addEventListener('pagehide', () => { stopped = true; events.close(); request?.abort(); clearInterval(fallback); hide(); }, { once: true });
+})();
