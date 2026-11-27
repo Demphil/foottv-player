@@ -5,7 +5,7 @@
   const video = document.getElementById('video');
   const container = document.getElementById('player-container');
   const status = document.getElementById('status');
-  let instance, controller, timer, pictureTimer, matchId, routes = [], selected = 0, active = false, waiting = false, stopped = false, failures = 0;
+  let instance, controller, timer, pictureTimer, matchId, routes = [], selected = 0, active = false, waiting = false, stopped = false, failures = 0, waitingSince = 0;
   const pictureFailures = new Set();
   let bar;
   const hide = () => { status.hidden = true; status.style.display = 'none'; };
@@ -15,6 +15,53 @@
       && url.pathname === '/qa-e2e/api/proxy-hls' && url.searchParams.has('ticket') && !url.searchParams.has('target'); }
     catch { return false; }
   };
+  const routeKey = route => route?.name || route?.proxyUrl;
+  async function preferredVideoRoute(candidates, signal) {
+    // Probe only small playlists, never media chunks or another browser session.
+    for (let index = 0; index < Math.min(candidates.length, 3); index++) {
+      if (pictureFailures.has(routeKey(candidates[index]))) continue;
+      const abort = new AbortController(), deadline = setTimeout(() => abort.abort(), 2500);
+      const onAbort = () => abort.abort();
+      signal.addEventListener('abort', onAbort, { once: true });
+      let reader;
+      try {
+        if (signal.aborted) return 0;
+        const response = await fetch(candidates[index].proxyUrl, { credentials: 'omit', signal: abort.signal });
+        if (!response.ok || !response.body) continue;
+        reader = response.body.getReader();
+        const decoder = new TextDecoder(); let text = '', bytes = 0;
+        while (bytes < 131072) {
+          const part = await reader.read();
+          if (part.done) break;
+          bytes += part.value.byteLength;
+          if (bytes > 131072) break;
+          text += decoder.decode(part.value, { stream: true });
+          if (/#EXT-X-STREAM-INF:[^\r\n]*(?:RESOLUTION=\d+x\d+|CODECS="[^"]*(?:avc|hvc|hev|av01|vp0))/i.test(text)) return index;
+        }
+      } catch {} finally {
+        clearTimeout(deadline); signal.removeEventListener('abort', onAbort);
+        await reader?.cancel().catch(() => {}); abort.abort();
+      }
+    }
+    return Math.max(0, candidates.findIndex(route => !pictureFailures.has(routeKey(route))));
+  }
+  function failPicture() {
+    if (stopped || !active) return;
+    pictureFailures.add(routeKey(routes[selected]));
+    const next = routes.findIndex(route => !pictureFailures.has(routeKey(route)));
+    if (next >= 0) return connect(next, true);
+    instance?.destroy(); instance = null; video.pause();
+    show('تعذر عرض صورة البث حاليًا. أعد المحاولة أو اختر سيرفرًا آخر.');
+  }
+  function watchPicture(delay = 16000) {
+    if (pictureTimer || video.videoWidth > 0) return;
+    const key = routeKey(routes[selected]);
+    pictureTimer = setTimeout(() => {
+      pictureTimer = null;
+      if (stopped || video.videoWidth > 0 || routeKey(routes[selected]) !== key) return;
+      failPicture();
+    }, delay);
+  }
   function render(event) {
     if (!bar) { bar = document.createElement('div'); bar.className = 'aws-event-servers'; bar.setAttribute('role', 'group');
       bar.setAttribute('aria-label', 'سيرفرات البث'); container.before(bar); }
@@ -37,7 +84,7 @@
     const changed = instance?.url !== routes[index].proxyUrl;
     if (!force && !changed && video.readyState >= 2) return;
     clearTimeout(pictureTimer); pictureTimer = null;
-    selected = index; instance?.destroy(); instance = null; active = true; waiting = false;
+    selected = index; instance?.destroy(); instance = null; active = true; waiting = false; waitingSince = 0;
     [...bar.children].forEach((button, item) => button.setAttribute('aria-pressed', String(item === index)));
     show('جاري تحميل البث...');
     if (Hls.isSupported()) {
@@ -51,9 +98,9 @@
         if (routes.length > 1 && failures++ < routes.length + 2) return connect((selected + 1) % routes.length, true);
         show('تعذر الاتصال بالبث. حاول مجددًا.');
       });
-      instance.loadSource(routes[index].proxyUrl); instance.attachMedia(video);
+      instance.loadSource(routes[index].proxyUrl); instance.attachMedia(video); watchPicture();
     } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
-      video.src = routes[index].proxyUrl; video.play().catch(hide);
+      video.src = routes[index].proxyUrl; video.play().catch(hide); watchPicture();
     } else { active = false; show('هذا المتصفح لا يدعم تشغيل البث.'); }
   }
   async function refresh({ force = false, background = false } = {}) {
@@ -67,15 +114,24 @@
       const body = await response.json();
       if (controller !== request || stopped) return false;
       if (response.status === 503 && body.error?.code === 'STREAM_PREPARING' && (waiting || (!background && video.readyState < 2))) {
-        waiting = true; show('يجري تجهيز البث، سيبدأ التشغيل تلقائيًا.');
-        timer = setTimeout(() => refresh({ background: true }), 15000);
+        waiting = true; waitingSince ||= Date.now();
+        const delayed = Date.now() - waitingSince >= 60000;
+        show(delayed ? 'لم يتوفر مسار صالح للبث حتى الآن. تتم إعادة المحاولة.' : 'يجري تجهيز البث، سيبدأ التشغيل تلقائيًا.');
+        timer = setTimeout(() => refresh({ background: true }), delayed ? 30000 : 15000);
         return true;
       }
       const next = Array.isArray(body.routes) ? body.routes.filter(validRoute).slice(0, 24) : [];
       if (!response.ok || !body.ok || body.matchId !== matchId || !next.length) return false;
       const previous = routes[selected]?.proxyUrl;
-      for (const failed of pictureFailures) if (!next.some(route => route.proxyUrl === failed)) pictureFailures.delete(failed);
-      routes = next; selected = Math.min(selected, routes.length - 1); render(body.event);
+      const previousKey = routeKey(routes[selected]);
+      for (const failed of pictureFailures) if (!next.some(route => routeKey(route) === failed)) pictureFailures.delete(failed);
+      let choice = next.findIndex(route => routeKey(route) === previousKey);
+      if ((!routes.length && !background) || waiting) {
+        clearTimeout(deadline);
+        choice = await preferredVideoRoute(next, request.signal);
+        if (controller !== request || stopped || request.signal.aborted) return false;
+      }
+      routes = next; selected = choice >= 0 ? choice : Math.min(selected, routes.length - 1); render(body.event);
       if (!background || active || video.readyState < 2) connect(selected, force || (active && previous !== routes[selected].proxyUrl));
       const expiry = Date.parse(body.expiresAt);
       timer = setTimeout(() => refresh({ background: true }), Number.isFinite(expiry) ? Math.max(10000, expiry - Date.now() - 15000) : 60000);
@@ -92,17 +148,8 @@
   });
   video.addEventListener('playing', () => {
     if (!active) return;
-    hide(); failures = 0; clearTimeout(pictureTimer);
-    if (video.videoWidth > 0 || routes.length < 2) return;
-    const route = routes[selected]?.proxyUrl;
-    pictureTimer = setTimeout(() => {
-      pictureTimer = null;
-      if (stopped || video.videoWidth > 0 || routes[selected]?.proxyUrl !== route) return;
-      pictureFailures.add(route);
-      const next = routes.findIndex(item => !pictureFailures.has(item.proxyUrl));
-      if (next >= 0) connect(next, true);
-      else show('تعذر عرض الصورة. اختر سيرفرًا آخر أو أعد المحاولة.');
-    }, 8000);
+    if (video.videoWidth > 0) { hide(); failures = 0; clearTimeout(pictureTimer); pictureTimer = null; }
+    else { show('جاري تحميل صورة البث...'); watchPicture(8000); }
   });
   window.addEventListener('pagehide', () => { stopped = true; clearTimeout(timer); clearTimeout(pictureTimer); pictureFailures.clear(); controller?.abort(); instance?.destroy(); }, { once: true });
 })();
