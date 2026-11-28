@@ -11,7 +11,7 @@
   let bar;
   const hide = () => { status.hidden = true; status.style.display = 'none'; status.classList.remove('aws-state-detailed'); };
   const show = text => { status.hidden = false; status.style.display = ''; status.classList.remove('aws-state-detailed'); status.textContent = text; };
-  function showUnavailable(text = 'يرجى إعادة المحاولة', { retry = true } = {}) {
+  function showUnavailable(text = 'يرجى الانتظار قليلًا أو إعادة المحاولة.', { retry = true } = {}) {
     status.hidden = false; status.style.display = ''; status.classList.add('aws-state-detailed');
     const card = document.createElement('div'); card.className = 'aws-state-card';
     const title = document.createElement('strong'); title.textContent = text;
@@ -22,10 +22,6 @@
       button.append(icon, document.createTextNode('إعادة المحاولة'));
       button.onclick = () => { terminalState = false; pictureFailures.clear(); failures = 0; waitingSince = Date.now(); waiting = true; refresh({ force: true }); };
       actions.append(button);
-    } else {
-      const back = document.createElement('a'); back.textContent = 'العودة للمباريات'; back.href = 'https://koratv.click/';
-      try { const referrer = new URL(document.referrer); if (['koratv.click', 'korafabor.pro', 'fraja.online'].includes(referrer.hostname)) back.href = referrer.origin; } catch {}
-      actions.append(back);
     }
     card.append(title, actions); status.replaceChildren(card);
   }
@@ -148,12 +144,16 @@
         return true;
       }
       if (['SOURCE_UNAVAILABLE', 'MATCH_UNAVAILABLE', 'event_not_selected'].includes(body.error?.code || body.error)) {
+        // A temporary directory miss must not cover a stream that is still delivering video.
+        if (active && video.readyState >= 2 && video.videoWidth > 0 && (body.error?.code || body.error) !== 'event_not_selected') {
+          timer = setTimeout(() => refresh({ background: true }), 20000);
+          return true;
+        }
         if (!active && !waiting && video.readyState >= 2) return false;
         waiting = true;
-        const terminal = response.status === 403 || response.status === 404;
-        terminalState = terminal;
-        showUnavailable(terminal ? 'المباراة غير متاحة للمشاهدة الآن.' : 'يرجى إعادة المحاولة', { retry: !terminal });
-        if (!terminal) timer = setTimeout(() => refresh({ background: true }), Math.min(60000, Math.max(10000, Number(body.retryAfterSeconds || 20) * 1000)));
+        terminalState = false;
+        showUnavailable('يرجى الانتظار قليلًا أو إعادة المحاولة.');
+        timer = setTimeout(() => refresh({ background: true }), Math.min(60000, Math.max(20000, Number(body.retryAfterSeconds || 20) * 1000)));
         return true;
       }
       const next = Array.isArray(body.routes) ? body.routes.filter(validRoute).slice(0, 24) : [];
