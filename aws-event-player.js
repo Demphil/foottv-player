@@ -11,7 +11,7 @@
   let bar;
   const hide = () => { status.hidden = true; status.style.display = 'none'; status.classList.remove('aws-state-detailed'); };
   const show = text => { status.hidden = false; status.style.display = ''; status.classList.remove('aws-state-detailed'); status.textContent = text; };
-  function showUnavailable(text, { retry = true } = {}) {
+  function showUnavailable(text = 'يرجى إعادة المحاولة', { retry = true } = {}) {
     status.hidden = false; status.style.display = ''; status.classList.add('aws-state-detailed');
     const card = document.createElement('div'); card.className = 'aws-state-card';
     const title = document.createElement('strong'); title.textContent = text;
@@ -22,17 +22,19 @@
       button.append(icon, document.createTextNode('إعادة المحاولة'));
       button.onclick = () => { terminalState = false; pictureFailures.clear(); failures = 0; waitingSince = Date.now(); waiting = true; refresh({ force: true }); };
       actions.append(button);
+    } else {
+      const back = document.createElement('a'); back.textContent = 'العودة للمباريات'; back.href = 'https://koratv.click/';
+      try { const referrer = new URL(document.referrer); if (['koratv.click', 'korafabor.pro', 'fraja.online'].includes(referrer.hostname)) back.href = referrer.origin; } catch {}
+      actions.append(back);
     }
-    const back = document.createElement('a'); back.textContent = 'العودة للمباريات'; back.href = 'https://koratv.click/';
-    try { const referrer = new URL(document.referrer); if (['koratv.click', 'korafabor.pro', 'fraja.online'].includes(referrer.hostname)) back.href = referrer.origin; } catch {}
-    actions.append(back); card.append(title, actions); status.replaceChildren(card);
+    card.append(title, actions); status.replaceChildren(card);
   }
   function recoverAutomatically() {
     if (stopped) return;
     active = false; waiting = true; waitingSince = Date.now();
     pictureFailures.clear(); failures = 0;
     instance?.destroy(); instance = null; clearTimeout(pictureTimer); pictureTimer = null;
-    showUnavailable('انقطع البث مؤقتًا. نحاول إعادة الاتصال.');
+    showUnavailable();
     clearTimeout(timer); timer = setTimeout(() => refresh({ force: true }), Math.min(30000, 5000 * 2 ** Math.min(recoveryAttempts++, 3)));
   }
   const validRoute = route => {
@@ -140,7 +142,7 @@
       if (response.status === 503 && body.error?.code === 'STREAM_PREPARING' && (waiting || (!background && video.readyState < 2))) {
         waiting = true; waitingSince ||= Date.now();
         const delayed = Date.now() - waitingSince >= 12000;
-        if (delayed) showUnavailable('لم يتوفر بث لهذه المباراة حتى الآن.');
+        if (delayed) showUnavailable();
         else show('جارٍ الاتصال بالبث...');
         timer = setTimeout(() => refresh({ background: true }), delayed ? 20000 : 3000);
         return true;
@@ -150,7 +152,7 @@
         waiting = true;
         const terminal = response.status === 403 || response.status === 404;
         terminalState = terminal;
-        showUnavailable(terminal ? 'المباراة غير متاحة للمشاهدة الآن.' : 'لم يتوفر بث لهذه المباراة حتى الآن.', { retry: !terminal });
+        showUnavailable(terminal ? 'المباراة غير متاحة للمشاهدة الآن.' : 'يرجى إعادة المحاولة', { retry: !terminal });
         if (!terminal) timer = setTimeout(() => refresh({ background: true }), Math.min(60000, Math.max(10000, Number(body.retryAfterSeconds || 20) * 1000)));
         return true;
       }
@@ -172,7 +174,7 @@
       return active;
     } catch {
       if (waiting || !background && video.readyState < 2) {
-        waiting = true; showUnavailable('تعذر الاتصال بالبث مؤقتًا.'); return true;
+        waiting = true; showUnavailable(); return true;
       }
       return false;
     }
