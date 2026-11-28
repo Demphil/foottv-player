@@ -44,7 +44,7 @@ import { noticeProgress, selectNextNotice } from './notice-schedule.js?v=f6c7f80
   function next() {
     hide();
     if (!eligible()) return;
-    if (document.hidden || container.querySelector('.watch-support[aria-modal="true"]:not([hidden]), .embed-modal[open]')) {
+    if (document.hidden || container.querySelector('.watch-support[data-blocks-video="true"]:not([hidden]), .embed-modal[open]')) {
       timer = setTimeout(next, 15000); return;
     }
     const selected = selectNextNotice(scopedNotices(), progress);
