@@ -113,5 +113,15 @@
     if (document.hidden) request?.abort(); else poll();
   });
   window.addEventListener('pagehide', () => { stopped = true; clearTimeout(timer); request?.abort(); }, { once: true });
+  panel.addEventListener('error', event => {
+    const image = event.target;
+    if (!(image instanceof HTMLImageElement) || !image.parentElement?.matches('.player-portrait, .bench-portrait')) return;
+    const card = image.closest('.lineup-player, .bench-player');
+    const name = card?.getAttribute('title') || card?.querySelector('strong')?.textContent || '';
+    const fallback = document.createElement('span');
+    fallback.className = image.parentElement.matches('.bench-portrait') ? 'bench-initials' : 'lineup-player-placeholder';
+    fallback.textContent = name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase();
+    image.replaceWith(fallback);
+  }, true);
   poll();
 })();
