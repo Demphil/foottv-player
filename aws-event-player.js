@@ -7,9 +7,34 @@
   const status = document.getElementById('status');
   let instance, controller, timer, pictureTimer, matchId, routes = [], selected = 0, active = false, waiting = false, stopped = false, failures = 0, waitingSince = 0;
   const pictureFailures = new Set();
+  let terminalState = false, recoveryAttempts = 0;
   let bar;
-  const hide = () => { status.hidden = true; status.style.display = 'none'; };
-  const show = text => { status.hidden = false; status.style.display = ''; status.textContent = text; };
+  const hide = () => { status.hidden = true; status.style.display = 'none'; status.classList.remove('aws-state-detailed'); };
+  const show = text => { status.hidden = false; status.style.display = ''; status.classList.remove('aws-state-detailed'); status.textContent = text; };
+  function showUnavailable(text, { retry = true } = {}) {
+    status.hidden = false; status.style.display = ''; status.classList.add('aws-state-detailed');
+    const card = document.createElement('div'); card.className = 'aws-state-card';
+    const title = document.createElement('strong'); title.textContent = text;
+    const actions = document.createElement('div'); actions.className = 'aws-state-actions';
+    if (retry) {
+      const button = document.createElement('button'); button.type = 'button'; button.dataset.noPopunder = '';
+      const icon = document.createElement('img'); icon.src = './icons/refresh-cw.svg'; icon.alt = ''; icon.width = 18; icon.height = 18;
+      button.append(icon, document.createTextNode('إعادة المحاولة'));
+      button.onclick = () => { terminalState = false; pictureFailures.clear(); failures = 0; waitingSince = Date.now(); waiting = true; refresh({ force: true }); };
+      actions.append(button);
+    }
+    const back = document.createElement('a'); back.textContent = 'العودة للمباريات'; back.href = 'https://koratv.click/';
+    try { const referrer = new URL(document.referrer); if (['koratv.click', 'korafabor.pro', 'fraja.online'].includes(referrer.hostname)) back.href = referrer.origin; } catch {}
+    actions.append(back); card.append(title, actions); status.replaceChildren(card);
+  }
+  function recoverAutomatically() {
+    if (stopped) return;
+    active = false; waiting = true; waitingSince = Date.now();
+    pictureFailures.clear(); failures = 0;
+    instance?.destroy(); instance = null; clearTimeout(pictureTimer); pictureTimer = null;
+    showUnavailable('انقطع البث مؤقتًا. نحاول إعادة الاتصال.');
+    clearTimeout(timer); timer = setTimeout(() => refresh({ force: true }), Math.min(30000, 5000 * 2 ** Math.min(recoveryAttempts++, 3)));
+  }
   const validRoute = route => {
     try { const url = new URL(route.proxyUrl); return url.origin === 'https://aws-stream.koratv.click'
       && url.pathname === '/qa-e2e/api/proxy-hls' && url.searchParams.has('ticket') && !url.searchParams.has('target'); }
@@ -50,8 +75,7 @@
     pictureFailures.add(routeKey(routes[selected]));
     const next = routes.findIndex(route => !pictureFailures.has(routeKey(route)));
     if (next >= 0) return connect(next, true);
-    instance?.destroy(); instance = null; video.pause();
-    show('تعذر عرض صورة البث حاليًا. أعد المحاولة أو اختر سيرفرًا آخر.');
+    video.pause(); recoverAutomatically();
   }
   function watchPicture(delay = 16000) {
     if (pictureTimer || video.videoWidth > 0) return;
@@ -96,7 +120,7 @@
         if (!data.fatal || stopped) return;
         if (data.type === Hls.ErrorTypes.MEDIA_ERROR && failures++ < 2) return instance.recoverMediaError();
         if (routes.length > 1 && failures++ < routes.length + 2) return connect((selected + 1) % routes.length, true);
-        show('تعذر الاتصال بالبث. حاول مجددًا.');
+        recoverAutomatically();
       });
       instance.loadSource(routes[index].proxyUrl); instance.attachMedia(video); watchPicture();
     } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
@@ -115,9 +139,19 @@
       if (controller !== request || stopped) return false;
       if (response.status === 503 && body.error?.code === 'STREAM_PREPARING' && (waiting || (!background && video.readyState < 2))) {
         waiting = true; waitingSince ||= Date.now();
-        const delayed = Date.now() - waitingSince >= 60000;
-        show(delayed ? 'لم يتوفر مسار صالح للبث حتى الآن. تتم إعادة المحاولة.' : 'يجري تجهيز البث، سيبدأ التشغيل تلقائيًا.');
-        timer = setTimeout(() => refresh({ background: true }), delayed ? 30000 : 15000);
+        const delayed = Date.now() - waitingSince >= 12000;
+        if (delayed) showUnavailable('لم يتوفر بث لهذه المباراة حتى الآن.');
+        else show('جارٍ الاتصال بالبث...');
+        timer = setTimeout(() => refresh({ background: true }), delayed ? 20000 : 3000);
+        return true;
+      }
+      if (['SOURCE_UNAVAILABLE', 'MATCH_UNAVAILABLE', 'event_not_selected'].includes(body.error?.code || body.error)) {
+        if (!active && !waiting && video.readyState >= 2) return false;
+        waiting = true;
+        const terminal = response.status === 403 || response.status === 404;
+        terminalState = terminal;
+        showUnavailable(terminal ? 'المباراة غير متاحة للمشاهدة الآن.' : 'لم يتوفر بث لهذه المباراة حتى الآن.', { retry: !terminal });
+        if (!terminal) timer = setTimeout(() => refresh({ background: true }), Math.min(60000, Math.max(10000, Number(body.retryAfterSeconds || 20) * 1000)));
         return true;
       }
       const next = Array.isArray(body.routes) ? body.routes.filter(validRoute).slice(0, 24) : [];
@@ -136,19 +170,24 @@
       const expiry = Date.parse(body.expiresAt);
       timer = setTimeout(() => refresh({ background: true }), Number.isFinite(expiry) ? Math.max(10000, expiry - Date.now() - 90000) : 60000);
       return active;
-    } catch { return false; }
+    } catch {
+      if (waiting || !background && video.readyState < 2) {
+        waiting = true; showUnavailable('تعذر الاتصال بالبث مؤقتًا.'); return true;
+      }
+      return false;
+    }
     finally {
       clearTimeout(deadline);
-      if (controller === request && !timer && !stopped) timer = setTimeout(() => refresh({ background: true }), 30000);
+      if (controller === request && !timer && !stopped && !terminalState) timer = setTimeout(() => refresh({ background: true }), 30000);
     }
   }
   window.KoraAwsRoutes = Object.freeze({
     isActive: () => active || waiting,
-    async tryStart(id) { if (!id || stopped) return false; matchId = id; return refresh({ force: true }); }
+    async tryStart(id) { if (!id || stopped) return false; terminalState = false; matchId = id; return refresh({ force: true }); }
   });
   video.addEventListener('playing', () => {
     if (!active) return;
-    if (video.videoWidth > 0) { hide(); failures = 0; clearTimeout(pictureTimer); pictureTimer = null; }
+    if (video.videoWidth > 0) { hide(); failures = 0; recoveryAttempts = 0; clearTimeout(pictureTimer); pictureTimer = null; }
     else { show('جاري تحميل صورة البث...'); watchPicture(8000); }
   });
   window.addEventListener('pagehide', () => { stopped = true; clearTimeout(timer); clearTimeout(pictureTimer); pictureFailures.clear(); controller?.abort(); instance?.destroy(); }, { once: true });
