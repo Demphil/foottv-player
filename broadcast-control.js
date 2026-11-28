@@ -1,5 +1,5 @@
 /* global activeMatchId, embeddedMatchId, publicMatchId */
-import { createNotice, renderNotice, startNotice, stopNotice } from './broadcast-notice.js?v=20261128-exact-strip';
+import { createNotice, renderNotice, startNotice, stopNotice } from './broadcast-notice.js?v=20261128-provider-forecast';
 import { noticeProgress, selectNextNotice } from './notice-schedule.js?v=f6c7f80719f9';
 (() => {
   const api = 'https://aws-stream.koratv.click';
@@ -22,16 +22,22 @@ import { noticeProgress, selectNextNotice } from './notice-schedule.js?v=f6c7f80
   function storageKey() { return `broadcast-notice:${campaign}${control?.notices.repeatScope === 'match' ? ':' + matchKey() : ''}`; }
   function save() { try { sessionStorage.setItem(storageKey(), JSON.stringify(progress)); } catch {} }
   function hide() { clearTimeout(timer); stopNotice(view); view.card.hidden = true; viewer.hidden = true; }
+  function scopedNotices() {
+    const notices = control?.notices;
+    if (!notices) return;
+    const external = window.KoraAwsRoutes?.isExternalSource?.() === true;
+    return { ...notices, items: notices.items.filter(item => item.design?.placement !== 'source-bottom' || external) };
+  }
   function eligible() {
-    const notices = control?.notices, embedded = window.self !== window.top;
-    return !stopped && Boolean(notices?.enabled && (!notices.matchIds.length || notices.matchIds.includes(matchKey()))
+    const notices = scopedNotices(), embedded = window.self !== window.top;
+    return !stopped && Boolean(notices?.enabled && notices.items.some(item => item.enabled !== false) && (!notices.matchIds.length || notices.matchIds.includes(matchKey()))
       && !(notices.surface === 'watch' && embedded) && !(notices.surface === 'embed' && !embedded)
       && (!notices.onlyWhilePlaying || (video && !video.paused && !video.ended)));
   }
   function schedule() {
     if (!view.card.hidden) return;
     clearTimeout(timer);
-    if (!eligible() || !selectNextNotice(control.notices, progress)) return;
+    if (!eligible() || !selectNextNotice(scopedNotices(), progress)) return;
     if (!progress.nextAt) { progress.nextAt = Date.now() + (control.notices.firstDelay || 0) * 1000; save(); }
     timer = setTimeout(next, Math.max(0, progress.nextAt - Date.now()));
   }
@@ -41,7 +47,7 @@ import { noticeProgress, selectNextNotice } from './notice-schedule.js?v=f6c7f80
     if (document.hidden || container.querySelector('.watch-support:not([hidden]), .embed-modal[open]')) {
       timer = setTimeout(next, 15000); return;
     }
-    const selected = selectNextNotice(control.notices, progress);
+    const selected = selectNextNotice(scopedNotices(), progress);
     if (!selected) return;
     const { item, id } = selected, duration = item.duration || control.notices.duration;
     renderNotice(view, item, api); startNotice(view, duration);
@@ -76,7 +82,7 @@ import { noticeProgress, selectNextNotice } from './notice-schedule.js?v=f6c7f80
     } catch {} finally { clearTimeout(deadline); if (request === controller) request = null; }
   }
   const fallback = setInterval(poll, 15000); poll();
-  video?.addEventListener('playing', schedule);
+  video?.addEventListener('playing', () => { if (eligible()) schedule(); else hide(); });
   for (const event of ['pause', 'ended']) video?.addEventListener(event, () => { if (control?.notices.onlyWhilePlaying) hide(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { schedule(); poll(); } });
   window.addEventListener('pagehide', () => { stopped = true; events.close(); request?.abort(); clearInterval(fallback); hide(); }, { once: true });

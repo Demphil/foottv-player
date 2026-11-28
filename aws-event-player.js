@@ -185,6 +185,7 @@
   }
   window.KoraAwsRoutes = Object.freeze({
     isActive: () => active || waiting,
+    isExternalSource: () => active && !stopped && routes.some(validRoute),
     async tryStart(id) { if (!id || stopped) return false; terminalState = false; matchId = id; return refresh({ force: true }); }
   });
   video.addEventListener('playing', () => {
