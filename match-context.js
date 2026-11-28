@@ -10,9 +10,6 @@
   const imageHosts = new Set(['cdn.sportfeeds.io', 'media.api-sports.io', 'media-1.api-sports.io', 'media-2.api-sports.io', 'media-3.api-sports.io']);
   let timer, request, stopped = false, lastMatch;
   const text = (id, value) => { const node = document.getElementById(id); if (node) node.textContent = value ?? ''; };
-  const sourceLabel = document.createElement('p');
-  sourceLabel.className = 'match-data-updated';
-  panel.querySelector('.match-panel-teams').after(sourceLabel);
 
   function image(side, url, name) {
     const node = document.getElementById(`match-${side}-logo`);
@@ -53,10 +50,6 @@
     const goals = document.getElementById('match-goals');
     if (goals) goals.innerHTML = (match.goals || []).filter(goal => goal?.player).slice(0, 8)
       .map(goal => `<span>${escapeHtml(goal.minute ? `${goal.minute}' ` : '')}${escapeHtml(goal.player)}</span>`).join('');
-    const at = Date.parse(match.detailsUpdatedAt || match.scheduleUpdatedAt || '');
-    const time = Number.isFinite(at) ? new Date(at).toLocaleTimeString('ar-MA', { timeZone: 'Africa/Casablanca', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : '';
-    const shared = match.sourceMode === 'app-cache-only';
-    sourceLabel.textContent = `${match.dataSource === 'api-football' ? 'API-Football' : 'Kooora'}${shared ? ' · ذاكرة التطبيق' : ''}${time ? ` · ${shared ? 'قراءة البيانات' : 'آخر تحديث'} ${time}` : ''}${match.detailsStale || match.snapshotStale ? ' · بيانات محفوظة' : ''}`;
   }
 
   function scheduleFallback(body) {
