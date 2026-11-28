@@ -126,7 +126,7 @@
     } else { active = false; show('هذا المتصفح لا يدعم تشغيل البث.'); }
   }
   async function refresh({ force = false, background = false } = {}) {
-    if (stopped || !matchId) return false;
+    if (stopped || !matchId || window.KoraPageMode?.detailsOnly) return false;
     clearTimeout(timer); timer = null; controller?.abort(); controller = new AbortController();
     const request = controller, deadline = setTimeout(() => request.abort(), 5000);
     try {
@@ -186,7 +186,7 @@
   window.KoraAwsRoutes = Object.freeze({
     isActive: () => active || waiting,
     isExternalSource: () => active && !stopped && routes.some(validRoute),
-    async tryStart(id) { if (!id || stopped) return false; terminalState = false; matchId = id; return refresh({ force: true }); }
+    async tryStart(id) { await window.KoraPageMode?.ready; if (!id || stopped || window.KoraPageMode?.detailsOnly) return false; terminalState = false; matchId = id; return refresh({ force: true }); }
   });
   video.addEventListener('playing', () => {
     if (!active) return;

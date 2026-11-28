@@ -29,6 +29,7 @@
     if (!match || match.publicMatchId !== matchId || typeof match.homeTeam !== 'string' || typeof match.awayTeam !== 'string') return;
     lastMatch = match; currentMatchInfo = match;
     panel.hidden = false;
+    if (window.KoraPageMode?.detailsOnly) document.title = `${match.homeTeam} - ${match.awayTeam} | معلومات المباراة`;
     text('match-home-name', match.homeTeam); text('match-away-name', match.awayTeam);
     text('match-home-name-ar', ''); text('match-away-name-ar', '');
     image('home', match.homeLogo, match.homeTeam); image('away', match.awayLogo, match.awayTeam);
@@ -47,6 +48,7 @@
       }).join('');
     }
     updateChannelLabel(match.channelName); renderMatchPanel();
+    if (window.KoraPageMode?.detailsOnly) { const channel = document.getElementById('match-channel-name'); if (channel) channel.hidden = !match.channelName; }
     const goals = document.getElementById('match-goals');
     if (goals) goals.innerHTML = (match.goals || []).filter(goal => goal?.player).slice(0, 8)
       .map(goal => `<span>${escapeHtml(goal.minute ? `${goal.minute}' ` : '')}${escapeHtml(goal.player)}</span>`).join('');
@@ -84,9 +86,9 @@
       let match;
       if (location.protocol === 'https:') {
         try {
-          const body = await readSnapshot(`${origin}/site-metadata/match-details.json`, AbortSignal.any([controller.signal, AbortSignal.timeout(3500)]));
-          const age = Date.now() - Date.parse(body.generatedAt || '');
-          if (body.version === 1 && Number.isFinite(age) && age >= -300000 && age <= 48 * 60 * 60000) match = body.matches?.[matchId];
+          const body = await readSnapshot(`${origin}/api/match-info?match=${encodeURIComponent(matchId)}`, AbortSignal.any([controller.signal, AbortSignal.timeout(3500)]));
+          if (body.match?.publicMatchId === matchId) match = body.match;
+          if (body.refreshPending) delay = 30000;
         } catch {}
       }
       if (!match && !controller.signal.aborted) {
@@ -100,7 +102,7 @@
       if (!match && !controller.signal.aborted) match = scheduleFallback(await readSnapshot(publicFeed, controller.signal));
       if (stopped || controller.signal.aborted) return;
       apply(match);
-      delay = lastMatch?.playbackState === 'ended' ? 15 * 60000 : 120000;
+      if (delay !== 30000) delay = lastMatch?.playbackState === 'ended' ? 15 * 60000 : 120000;
     } catch {
       // Keep the last match context; this path never controls video playback.
     } finally {

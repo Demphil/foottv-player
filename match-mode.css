@@ -1,0 +1,3 @@
+html.match-info-mode #player-container,html.match-info-mode .player-heading,html.match-info-mode .aws-event-servers{display:none!important}
+html.match-info-mode #match-panel{margin-top:16px;min-height:260px}
+html.match-info-mode .main-content{min-width:0}
