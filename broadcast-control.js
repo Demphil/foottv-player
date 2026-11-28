@@ -1,5 +1,5 @@
 /* global activeMatchId, embeddedMatchId, publicMatchId */
-import { createNotice, renderNotice, startNotice, stopNotice } from './broadcast-notice.js?v=20261128-source-strip';
+import { createNotice, renderNotice, startNotice, stopNotice } from './broadcast-notice.js?v=20261128-exact-strip';
 import { noticeProgress, selectNextNotice } from './notice-schedule.js?v=f6c7f80719f9';
 (() => {
   const api = 'https://aws-stream.koratv.click';
