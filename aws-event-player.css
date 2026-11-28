@@ -8,3 +8,4 @@
 .aws-state-actions a{background:transparent;border-color:#50675d}
 .aws-state-actions img{filter:brightness(0) invert(1);flex:none}
 .player-state.aws-state-detailed{pointer-events:auto;background:rgba(0,0,0,.62)}
+@media(max-width:480px){.player-state.aws-state-detailed{padding:10px}.aws-state-card{width:100%;padding:12px;font-size:13px;line-height:1.45}.aws-state-actions{gap:8px;margin-top:10px}.aws-state-actions button,.aws-state-actions a{min-height:34px;padding:6px 8px;font-size:12px}}
