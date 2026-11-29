@@ -8,7 +8,7 @@
   let instance, controller, timer, pictureTimer, matchId, routes = [], selected = 0, active = false, waiting = false, stopped = false, failures = 0, waitingSince = 0;
   const pictureFailures = new Set();
   let terminalState = false, recoveryAttempts = 0;
-  let bar;
+  let bar, connectedRoute;
   const hide = () => { status.hidden = true; status.style.display = 'none'; status.classList.remove('aws-state-detailed'); };
   const show = text => { status.hidden = false; status.style.display = ''; status.classList.remove('aws-state-detailed'); status.textContent = text; };
   function showUnavailable(text = 'يرجى الانتظار قليلًا أو إعادة المحاولة.', { retry = true } = {}) {
@@ -38,7 +38,7 @@
       && url.pathname === '/qa-e2e/api/proxy-hls' && url.searchParams.has('ticket') && !url.searchParams.has('target'); }
     catch { return false; }
   };
-  const routeKey = route => route?.name || route?.proxyUrl;
+  const routeKey = route => route?.id || route?.name || route?.proxyUrl;
   async function preferredVideoRoute(candidates, signal) {
     // Probe only small playlists, never media chunks or another browser session.
     for (let index = 0; index < Math.min(candidates.length, 3); index++) {
@@ -103,10 +103,10 @@
   }
   function connect(index, force = false) {
     if (stopped || !routes[index]) return;
-    const changed = instance?.url !== routes[index].proxyUrl;
+    const changed = connectedRoute !== routeKey(routes[index]);
     if (!force && !changed && video.readyState >= 2) return;
     clearTimeout(pictureTimer); pictureTimer = null;
-    selected = index; instance?.destroy(); instance = null; active = true; waiting = false; waitingSince = 0;
+    selected = index; instance?.destroy(); instance = null; connectedRoute = routeKey(routes[index]); active = true; waiting = false; waitingSince = 0;
     [...bar.children].forEach((button, item) => button.setAttribute('aria-pressed', String(item === index)));
     show('جاري تحميل البث...');
     if (Hls.isSupported()) {
@@ -158,7 +158,6 @@
       }
       const next = Array.isArray(body.routes) ? body.routes.filter(validRoute).slice(0, 24) : [];
       if (!response.ok || !body.ok || body.matchId !== matchId || !next.length) return false;
-      const previous = routes[selected]?.proxyUrl;
       const previousKey = routeKey(routes[selected]);
       for (const failed of pictureFailures) if (!next.some(route => routeKey(route) === failed)) pictureFailures.delete(failed);
       let choice = next.findIndex(route => routeKey(route) === previousKey);
@@ -168,7 +167,7 @@
         if (controller !== request || stopped || request.signal.aborted) return false;
       }
       routes = next; selected = choice >= 0 ? choice : Math.min(selected, routes.length - 1); render(body.event);
-      if (!background || active || video.readyState < 2) connect(selected, force || (active && previous !== routes[selected].proxyUrl));
+      if (!background || !active || video.readyState < 2 || previousKey !== routeKey(routes[selected])) connect(selected, force);
       const expiry = Date.parse(body.expiresAt);
       timer = setTimeout(() => refresh({ background: true }), Number.isFinite(expiry) ? Math.max(10000, expiry - Date.now() - 90000) : 60000);
       return active;
