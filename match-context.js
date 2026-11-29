@@ -28,6 +28,11 @@
   function apply(match) {
     if (!match || match.publicMatchId !== matchId || typeof match.homeTeam !== 'string' || typeof match.awayTeam !== 'string') return;
     lastMatch = match; currentMatchInfo = match;
+    const confirmedAt = Date.parse(match.finishConfirmedAt || '');
+    if (match.playbackState === 'ended' && match.finishConfirmedBy === 'kooora'
+      && Number.isFinite(confirmedAt) && confirmedAt <= Date.now() + 300000) {
+      window.dispatchEvent(new CustomEvent('kora:match-ended', { detail: { matchId, source: 'kooora', confirmedAt } }));
+    }
     panel.hidden = false;
     if (window.KoraPageMode?.detailsOnly) document.title = `${match.homeTeam} - ${match.awayTeam} | معلومات المباراة`;
     text('match-home-name', match.homeTeam); text('match-away-name', match.awayTeam);
@@ -67,6 +72,7 @@
       homeLogo: p.homeLogo, awayLogo: p.awayLogo, league: row.league, scheduledAt: row.kickoff_time,
       score: p.score, playbackState: ended ? 'ended' : live ? 'live' : 'upcoming', liveMinute: p.liveMinute,
       liveExtraMinute: p.liveExtraMinute, scheduleUpdatedAt: body.generatedAt, snapshotStale: age > 30 * 60000,
+      finishConfirmedBy: ended ? 'kooora' : '', finishConfirmedAt: ended ? p.finishConfirmedAt || '' : '',
       dataSource: 'kooora', statistics: [], lineups: [], events: [], goals: [], detailStates: {}, detailsState: 'pending' };
   }
 
