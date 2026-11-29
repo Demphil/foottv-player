@@ -184,25 +184,33 @@
     }
   }
   window.KoraAwsRoutes = Object.freeze({
-    isActive: () => active || waiting,
+    isActive: () => active || waiting || terminalState,
     isExternalSource: () => active && !stopped && routes.some(validRoute),
-    async tryStart(id) { await window.KoraPageMode?.ready; if (!id || stopped || window.KoraPageMode?.detailsOnly) return false; terminalState = false; matchId = id; return refresh({ force: true }); }
+    async tryStart(id) {
+      await window.KoraPageMode?.ready;
+      if (!id || window.KoraPageMode?.detailsOnly) return false;
+      if (stopped) return terminalState;
+      matchId = id;
+      if (window.KoraMatchFinal?.matchId === id && finishConfirmed(window.KoraMatchFinal)) return true;
+      terminalState = false; return refresh({ force: true });
+    }
   });
   video.addEventListener('playing', () => {
     if (!active) return;
     if (video.videoWidth > 0) { hide(); failures = 0; recoveryAttempts = 0; clearTimeout(pictureTimer); pictureTimer = null; }
     else { show('جاري تحميل صورة البث...'); watchPicture(8000); }
   });
-  window.addEventListener('kora:match-ended', event => {
-    const confirmation = event.detail;
+  function finishConfirmed(confirmation) {
     if (confirmation?.source !== 'kooora' || confirmation.matchId !== matchId
-      || !Number.isFinite(confirmation.confirmedAt) || confirmation.confirmedAt > Date.now() + 300000) return;
+      || !Number.isFinite(confirmation.confirmedAt) || confirmation.confirmedAt > Date.now() + 300000) return false;
     terminalState = true; stopped = true; active = false; waiting = false;
     clearTimeout(timer); clearTimeout(pictureTimer); controller?.abort();
     instance?.destroy(); instance = null; routes = [];
     video.pause(); video.removeAttribute('src'); video.load();
     if (bar) bar.hidden = true;
     showUnavailable('انتهت المباراة.', { retry: false });
-  });
+    return true;
+  }
+  window.addEventListener('kora:match-ended', event => finishConfirmed(event.detail));
   window.addEventListener('pagehide', () => { stopped = true; clearTimeout(timer); clearTimeout(pictureTimer); pictureFailures.clear(); controller?.abort(); instance?.destroy(); }, { once: true });
 })();

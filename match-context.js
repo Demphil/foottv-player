@@ -31,7 +31,8 @@
     const confirmedAt = Date.parse(match.finishConfirmedAt || '');
     if (match.playbackState === 'ended' && match.finishConfirmedBy === 'kooora'
       && Number.isFinite(confirmedAt) && confirmedAt <= Date.now() + 300000) {
-      window.dispatchEvent(new CustomEvent('kora:match-ended', { detail: { matchId, source: 'kooora', confirmedAt } }));
+      window.KoraMatchFinal = { matchId, source: 'kooora', confirmedAt };
+      window.dispatchEvent(new CustomEvent('kora:match-ended', { detail: window.KoraMatchFinal }));
     }
     panel.hidden = false;
     if (window.KoraPageMode?.detailsOnly) document.title = `${match.homeTeam} - ${match.awayTeam} | معلومات المباراة`;
