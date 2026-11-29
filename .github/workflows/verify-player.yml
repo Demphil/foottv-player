@@ -1,0 +1,23 @@
+name: Verify Player Renewal and Embed
+on:
+  push:
+    branches: [main]
+    paths:
+      - aws-event-player.js
+      - player.js
+      - '*.html'
+      - .github/scripts/player-renewal.test.mjs
+      - .github/workflows/verify-player.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test .github/scripts/player-renewal.test.mjs
