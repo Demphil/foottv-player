@@ -31,6 +31,7 @@
 }
 .broadcast-notice .notice-close { order: 3; }
 .broadcast-notice[data-kind=banner] { padding: 0; border: 0; min-height: 0; max-width: calc(100% - 24px); background: transparent; border-radius: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; opacity: var(--notice-opacity, 1); }
+.broadcast-notice[data-persistent=true] { animation: none; transition: none; }
 .broadcast-notice[data-kind=banner][data-placement=bottom] { bottom: var(--notice-safe-offset, 56px); }
 .broadcast-notice[data-kind=banner][data-placement=source-bottom] { bottom: var(--notice-safe-offset, 0px); pointer-events: none; }
 .broadcast-notice[data-placement=source-bottom] .notice-banner { position: relative; background: transparent; pointer-events: none; }

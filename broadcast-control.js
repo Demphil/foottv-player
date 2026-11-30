@@ -1,11 +1,15 @@
 /* global activeMatchId, embeddedMatchId, publicMatchId */
 import { createNotice, renderNotice, startNotice, stopNotice } from './broadcast-notice.js?v=20261128-clean-neon';
-import { noticeProgress, selectNextNotice } from './notice-schedule.js?v=f6c7f80719f9';
+import { noticeProgress, selectNextNotice, selectPersistentNotices } from './notice-schedule.js?v=20261130-support2';
 (() => {
   const api = 'https://aws-stream.koratv.click';
   const container = document.getElementById('player-container');
   if (!container) return;
   const video = document.getElementById('video');
+  const strip = createNotice(container);
+  strip.card.dataset.persistent = 'true';
+  const preloadedImages = new Map();
+  let stripTimer, stripId = '', stripSignature = '';
   let control, campaign = '', timer, revision = -1, disconnected = true, stopped = false, request;
   let progress = noticeProgress();
   const view = createNotice(container, { onClose: () => { hide(); schedule(); }, onImage: src => {
@@ -25,8 +29,40 @@ import { noticeProgress, selectNextNotice } from './notice-schedule.js?v=f6c7f80
   function scopedNotices() {
     const notices = control?.notices;
     if (!notices) return;
-    const external = window.KoraAwsRoutes?.isExternalSource?.() === true;
-    return { ...notices, items: notices.items.filter(item => item.design?.placement !== 'source-bottom' || external) };
+    return { ...notices, items: notices.items.filter(item => item.design?.placement !== 'source-bottom') };
+  }
+  function persistentItems() {
+    return selectPersistentNotices(control?.notices, { external: window.KoraAwsRoutes?.isExternalSource?.() === true,
+      embedded: window.self !== window.top, matchId: matchKey() });
+  }
+  function hideStrip() { clearTimeout(stripTimer); stripTimer = null; stopNotice(strip); strip.card.hidden = true; }
+  function supportBlocked() { return Boolean(container.querySelector('.watch-support[data-blocks-video="true"]:not([hidden])')); }
+  function refreshStrip({ advance = false } = {}) {
+    clearTimeout(stripTimer); stripTimer = null;
+    const items = persistentItems();
+    if (stopped || !items.length || !video || video.paused || video.ended || video.readyState < 2 || supportBlocked()) {
+      hideStrip(); return;
+    }
+    let index = Math.max(0, items.findIndex(item => item.id === stripId));
+    if (advance) index = (index + 1) % items.length;
+    const item = items[index], signature = JSON.stringify(item);
+    if (stripId !== item.id || stripSignature !== signature) {
+      stripId = item.id; stripSignature = signature;
+      renderNotice(strip, { ...item, design: { ...item.design, motion: 'none', closable: false } }, api);
+    }
+    strip.card.hidden = false;
+    // Supplier-cover banners remain mounted; multiple languages rotate without a hide interval or repeat cap.
+    if (items.length > 1 && !document.hidden) stripTimer = setTimeout(() => refreshStrip({ advance: true }),
+      Math.max(5, Math.min(120, Number(item.duration || control.notices.duration) || 20)) * 1000);
+  }
+  function preloadStrips() {
+    const keep = new Set();
+    for (const item of control?.notices.items || []) {
+      if (item.enabled === false || item.kind !== 'banner' || item.design?.placement !== 'source-bottom' || !item.image) continue;
+      const source = api + item.image; keep.add(source);
+      if (!preloadedImages.has(source)) { const image = new Image(); image.decoding = 'async'; image.src = source; preloadedImages.set(source, image); }
+    }
+    for (const source of preloadedImages.keys()) if (!keep.has(source)) preloadedImages.delete(source);
   }
   function eligible() {
     const notices = scopedNotices(), embedded = window.self !== window.top;
@@ -44,7 +80,7 @@ import { noticeProgress, selectNextNotice } from './notice-schedule.js?v=f6c7f80
   function next() {
     hide();
     if (!eligible()) return;
-    if (document.hidden || container.querySelector('.watch-support[data-blocks-video="true"]:not([hidden]), .embed-modal[open]')) {
+    if (document.hidden || supportBlocked() || container.querySelector('.embed-modal[open]')) {
       timer = setTimeout(next, 15000); return;
     }
     const selected = selectNextNotice(scopedNotices(), progress);
@@ -58,9 +94,10 @@ import { noticeProgress, selectNextNotice } from './notice-schedule.js?v=f6c7f80
   function apply(data) {
     if (stopped || !data?.notices || !Array.isArray(data.notices.items) || !Array.isArray(data.notices.matchIds) || data.revision === revision) return;
     revision = data.revision; control = data;
+    preloadStrips(); refreshStrip();
     const above = document.querySelector('.player-app-promotion');
     if (above) above.hidden = data.notices.showAbovePlayer === false;
-    if (!data.notices.enabled) { hide(); campaign = ''; return; }
+    if (!data.notices.enabled) { hide(); hideStrip(); campaign = ''; return; }
     if (campaign !== data.notices.campaign) {
       campaign = data.notices.campaign;
       try { progress = noticeProgress(JSON.parse(sessionStorage.getItem(storageKey()) || 'null'), data.notices.items); }
@@ -82,8 +119,9 @@ import { noticeProgress, selectNextNotice } from './notice-schedule.js?v=f6c7f80
     } catch {} finally { clearTimeout(deadline); if (request === controller) request = null; }
   }
   const fallback = setInterval(poll, 15000); poll();
-  video?.addEventListener('playing', () => { if (eligible()) schedule(); else hide(); });
-  for (const event of ['pause', 'ended']) video?.addEventListener(event, () => { if (control?.notices.onlyWhilePlaying) hide(); });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { schedule(); poll(); } });
-  window.addEventListener('pagehide', () => { stopped = true; events.close(); request?.abort(); clearInterval(fallback); hide(); }, { once: true });
+  video?.addEventListener('playing', () => { refreshStrip(); if (eligible()) schedule(); else hide(); });
+  for (const event of ['pause', 'ended']) video?.addEventListener(event, () => { hideStrip(); if (control?.notices.onlyWhilePlaying) hide(); });
+  window.addEventListener('watch-support-change', () => { refreshStrip(); if (!supportBlocked()) schedule(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshStrip(); schedule(); poll(); } else clearTimeout(stripTimer); });
+  window.addEventListener('pagehide', () => { stopped = true; events.close(); request?.abort(); clearInterval(fallback); hide(); hideStrip(); preloadedImages.clear(); }, { once: true });
 })();

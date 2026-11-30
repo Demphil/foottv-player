@@ -1,1 +1,44 @@
-export const SUPPORT_HINT_KEY="watch-support-required-v1";export function initialSupportState(){return{blocked:false,blockedChecks:0,clearChecks:0,verdict:"unknown",reason:null}}export function probeErrorStatus({httpStatus:e,errorName:r}={}){if(Number.isInteger(e))return"unknown";return r==="TypeError"?"blocked":"unknown"}export function providerHealthAttested(e,r,t=Date.now()){return e?.version===1&&e.source===r&&e.healthy===true&&Number.isFinite(e.checkedAt)&&t>=e.checkedAt&&t-e.checkedAt<=18e4}export function providerSupportStatus(e,r=["11908579","11908582","11949898"]){const t=new Set(r);const o=e.filter(e=>t.has(e.zone));if(!o.length)return"not-started";if(o.some(e=>e.policyBlocked))return"unknown";if(o.some(e=>e.state==="failed"))return"failed";return o.every(e=>e.state==="ready")?"ready":"pending"}export function evaluateSupport(e,r){const t=r.cosmeticHidden||r.probe==="blocked";const o=r.providerHealthy===true&&r.providerProbe==="blocked";if(!r.controlHealthy||!t&&!o&&r.probe!=="clear")return{blocked:false,blockedChecks:0,clearChecks:0,verdict:"unknown",reason:null};const n=t||o;const c=n?e.blockedChecks+1:0;const l=n?0:e.clearChecks+1;return{blocked:c>=2?true:l>=2?false:e.blocked,blockedChecks:c,clearChecks:l,verdict:n?"blocked":"clear",reason:n?t?"local":"provider":l>=2?null:e.reason}}
+export const SUPPORT_HINT_KEY = 'watch-support-required-v1';
+export function initialSupportState() {
+  return { blocked: false, blockedChecks: 0, clearChecks: 0, verdict: 'unknown', reason: null };
+}
+export function probeErrorStatus({ httpStatus, errorName } = {}) {
+  if (Number.isInteger(httpStatus)) return 'unknown';
+  return errorName === 'TypeError' ? 'blocked' : 'unknown';
+}
+export function providerHealthAttested(value, source, now = Date.now()) {
+  return value?.version === 1 && value.source === source && value.healthy === true
+    && Number.isFinite(value.checkedAt) && now >= value.checkedAt && now - value.checkedAt <= 180000;
+}
+export function providerSupportStatus(records, configuredZones = []) {
+  const zones = new Set(configuredZones);
+  const current = records.filter(record => zones.has(record.zone));
+  if (!current.length) return 'not-started';
+  if (current.some(record => record.policyBlocked)) return 'unknown';
+  if (current.some(record => record.state === 'failed')) return 'failed';
+  return current.every(record => record.state === 'ready') ? 'ready' : 'pending';
+}
+export function supportProviderSource(config, domains = {}) {
+  const valid = value => {
+    try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password ? url.href : ''; }
+    catch { return ''; }
+  };
+  const configured = valid(config?.multitagSrc);
+  if (configured) return configured;
+  // A new player domain can test the shared SDK without reusing another domain's ad zones.
+  const sources = [...new Set(Object.values(domains).map(row => valid(row?.multitagSrc)).filter(Boolean))];
+  return sources.length === 1 ? sources[0] : '';
+}
+export function evaluateSupport(state, sample) {
+  const localEvidence = sample.cosmeticHidden || sample.probe === 'blocked';
+  const providerEvidence = sample.providerHealthy === true && sample.providerProbe === 'blocked';
+  if (!sample.controlHealthy || (!localEvidence && !providerEvidence && sample.probe !== 'clear')) {
+    return { ...state, blockedChecks: 0, clearChecks: 0, verdict: 'unknown' };
+  }
+  const evidence = localEvidence || providerEvidence;
+  const blockedChecks = evidence ? state.blockedChecks + 1 : 0;
+  const clearChecks = evidence ? 0 : state.clearChecks + 1;
+  return { blocked: blockedChecks >= 2 ? true : clearChecks >= 2 ? false : state.blocked,
+    blockedChecks, clearChecks, verdict: evidence ? 'blocked' : 'clear',
+    reason: evidence ? localEvidence ? 'local' : 'provider' : clearChecks >= 2 ? null : state.reason };
+}

@@ -5,8 +5,15 @@ on:
     paths:
       - aws-event-player.js
       - player.js
+      - view-support.js
+      - view-support-state.js
+      - view-support.css
+      - broadcast-control.js
+      - broadcast-notice.css
+      - notice-schedule.js
       - '*.html'
       - .github/scripts/player-renewal.test.mjs
+      - .github/scripts/player-support.test.mjs
       - .github/workflows/verify-player.yml
   workflow_dispatch:
 permissions:
@@ -21,3 +28,4 @@ jobs:
         with:
           node-version: 22
       - run: node --test .github/scripts/player-renewal.test.mjs
+      - run: node --test .github/scripts/player-support.test.mjs

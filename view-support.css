@@ -5,6 +5,11 @@
   border: 0; border-radius: inherit; background: #0b1813; color: #f5fbf8;
   direction: rtl; text-align: center; letter-spacing: 0; pointer-events: auto;
 }
+.watch-support-blocked video { visibility: hidden !important; }
+.watch-support-blocked .plyr__poster,
+.watch-support-blocked .plyr__controls,
+.watch-support-blocked .plyr__control--overlaid { visibility: hidden !important; }
+.watch-support { isolation: isolate; opacity: 1; background: #0b1813; }
 .watch-support-card {
   box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 12px;
   width: min(100%, 380px); max-height: 100%; overflow: auto; padding: 16px;
