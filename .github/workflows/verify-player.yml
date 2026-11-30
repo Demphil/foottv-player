@@ -11,9 +11,15 @@ on:
       - broadcast-control.js
       - broadcast-notice.css
       - notice-schedule.js
+      - config/monetagDomains.js
+      - sw.js
+      - monetag-loader.js
+      - monetag-window.js
+      - monetized-player.js
       - '*.html'
       - .github/scripts/player-renewal.test.mjs
       - .github/scripts/player-support.test.mjs
+      - .github/scripts/player-ads.test.mjs
       - .github/workflows/verify-player.yml
   workflow_dispatch:
 permissions:
@@ -29,3 +35,4 @@ jobs:
           node-version: 22
       - run: node --test .github/scripts/player-renewal.test.mjs
       - run: node --test .github/scripts/player-support.test.mjs
+      - run: node --test .github/scripts/player-ads.test.mjs
