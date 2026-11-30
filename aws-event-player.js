@@ -169,7 +169,8 @@
       routes = next; selected = choice >= 0 ? choice : Math.min(selected, routes.length - 1); render(body.event);
       if (!background || !active || video.readyState < 2 || previousKey !== routeKey(routes[selected])) connect(selected, force);
       const expiry = Date.parse(body.expiresAt);
-      timer = setTimeout(() => refresh({ background: true }), Number.isFinite(expiry) ? Math.max(10000, expiry - Date.now() - 90000) : 60000);
+      const renewalDelay = Number.isFinite(expiry) ? Math.max(10000, expiry - Date.now() - 90000) : 60000;
+      timer = setTimeout(() => refresh({ background: true }), body.partial === true ? Math.min(20000, renewalDelay) : renewalDelay);
       return active;
     } catch {
       if (waiting || !background && video.readyState < 2) {

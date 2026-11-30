@@ -21,7 +21,7 @@ test('all five watch documents load the shared protected player and keep their e
   assert.match(make(), /referrerpolicy="no-referrer"/);
 });
 
-for (const native of [false, true]) test(`automatic renewal preserves the existing ${native ? 'native' : 'Hls.js'} connection and selected server`, async () => {
+for (const native of [false, true]) for (const partial of [false, true]) test(`automatic renewal preserves the existing ${native ? 'native' : 'Hls.js'} connection and selected server${partial ? ' while supplier routes arrive' : ''}`, async () => {
   const timers = [], stats = { created: 0, destroyed: 0, loaded: 0, src: 0, paused: 0, requests: 0 };
   const elements = new Map();
   class Element {
@@ -43,8 +43,9 @@ for (const native of [false, true]) test(`automatic renewal preserves the existi
     constructor() { stats.created++; }
     on() {} loadSource(url) { this.url = url; stats.loaded++; } attachMedia() {} destroy() { stats.destroyed++; }
   }
-  const body = () => ({ ok: true, matchId: '05064624034602802212', expiresAt: new Date(Date.now() + 100000).toISOString(),
-    event: { homeTeam: 'Home', awayTeam: 'Away' }, routes: [0, 1, 2].map(index => ({ id: 'stable-' + index,
+  const body = () => ({ ok: true, matchId: '05064624034602802212', expiresAt: new Date(Date.now() + (partial ? 3600000 : 100000)).toISOString(),
+    partial: partial && stats.requests < 3,
+    event: { homeTeam: 'Home', awayTeam: 'Away' }, routes: (partial && stats.requests < 3 ? [1] : [0, 1, 2]).map(index => ({ id: 'stable-' + index,
       name: 'Server ' + (index + 1), proxyUrl: `https://aws-stream.koratv.click/qa-e2e/api/proxy-hls?ticket=renewed-${stats.requests}-${index}&delivery=secure2` })) });
   const context = vm.createContext({ Hls, URL, Date, Set, Map, AbortController, TextDecoder, console,
     document: { getElementById: id => elements.get(id), createElement: () => new Element(), createTextNode: text => text },
@@ -60,16 +61,18 @@ for (const native of [false, true]) test(`automatic renewal preserves the existi
   await context.window.KoraAwsRoutes.tryStart('05064624034602802212');
   const baseline = { ...stats };
   const renew = async () => {
-    const timer = timers.findLast(timer => !timer.cleared && timer.delay === 10000);
+    const expected = partial ? stats.requests < 3 ? 20000 : 3510000 : 10000;
+    const timer = timers.findLast(timer => !timer.cleared && Math.abs(timer.delay - expected) < 100);
     assert.ok(timer); timer.cleared = true; await timer.fn();
   };
   await renew(); await renew();
   assert.equal(stats.requests, 3); assert.equal(stats.created, baseline.created); assert.equal(stats.loaded, baseline.loaded);
   assert.equal(stats.destroyed, 0); assert.equal(stats.src, baseline.src); assert.equal(stats.paused, 0);
   const bar = elements.get('server-bar');
-  bar.children[1].listeners.click({ isTrusted: false });
+  const target = partial ? 2 : 1;
+  bar.children[target].listeners.click({ isTrusted: false });
   const switched = { ...stats };
   await renew();
   assert.equal(stats.created, switched.created); assert.equal(stats.src, switched.src); assert.equal(stats.destroyed, switched.destroyed);
-  assert.equal(bar.children[1].attributes['aria-pressed'], 'true');
+  assert.equal(bar.children[target].attributes['aria-pressed'], 'true');
 });
