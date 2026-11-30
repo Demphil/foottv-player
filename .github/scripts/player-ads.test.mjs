@@ -63,9 +63,12 @@ test('all player entries load the corrected domain configuration before the unch
   for (const file of ['index.html', 'player.html', 'watch.html', '739184.html', '404.html']) {
     const html = source(file);
     for (const name of ['config/monetagDomains', 'monetag-window', 'monetag-loader', 'monetized-player']) {
-      assert.ok(html.includes(name + '.js?v=20261130-medic-ads1'), file + ': ' + name);
+      assert.ok(html.includes(name + '.js?v=20261130-medic-ads2'), file + ': ' + name);
     }
     assert.ok(html.indexOf('config/monetagDomains.js') < html.indexOf('monetag-loader.js'));
     assert.equal((html.match(/src="\.\/monetag-loader\.js/g) || []).length, 1);
+    assert.equal((html.match(/src="https:\/\/quge5\.com\/88\/tag\.min\.js"/g) || []).length, 1);
+    assert.match(html, /src="https:\/\/quge5\.com\/88\/tag\.min\.js" data-zone="284671" async data-cfasync="false"/);
+    assert.ok(html.indexOf('monetag-window.js') < html.indexOf('src="https://quge5.com/'));
   }
 });

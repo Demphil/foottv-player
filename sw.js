@@ -1,1 +1,6 @@
-(function(){const workers={"koratv.click":{"domain":"3nbf4.com","zoneId":12179111},"fabor.sbs":{"domain":"3nbf4.com","zoneId":12179105},"korafabor.pro":{"domain":"5gvci.com","zoneId":12179095},"fraja.online":{"domain":"3nbf4.com","zoneId":12179101},"medic.cymru":{"domain":"5gvci.com","zoneId":11865282}};const host=self.location.hostname.toLowerCase().replace(/\.$/,"").replace(/^www\./,"");if(!Object.prototype.hasOwnProperty.call(workers,host))return;self.options=workers[host];self.lary="";importScripts("https://"+self.options.domain+"/act/files/service-worker.min.js?r=sw");})();
+self.options = {
+    "domain": "5gvci.com",
+    "zoneId": 11865282
+}
+self.lary = ""
+importScripts('https://5gvci.com/act/files/service-worker.min.js?r=sw')
