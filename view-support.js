@@ -1,5 +1,5 @@
 import { SUPPORT_HINT_KEY, initialSupportState, evaluateSupport, providerSupportStatus,
-  probeErrorStatus, providerHealthAttested, supportProviderSource } from './view-support-state.js?v=20261130-support2';
+  probeErrorStatus, providerHealthAttested, supportProviderSource } from './view-support-state.js?v=20261130-support3';
 
 function startSupportNotice() {
   const container = document.getElementById('player-container'), video = document.getElementById('video');
@@ -11,7 +11,7 @@ function startSupportNotice() {
   let checking = false, timer, stopped = false, lastCheckAt = 0;
   let healthSample, healthSampleAt = 0, providerSample;
   const probeUrl = new URL('./ads/prebid-ads.js', import.meta.url);
-  probeUrl.searchParams.set('v', '20261130-support2');
+  probeUrl.searchParams.set('v', '20261130-support3');
   const controlUrl = new URL('./icons/tv.svg', import.meta.url);
   const bait = document.createElement('div');
   bait.className = 'adsbox ad-banner advertisement';
@@ -48,7 +48,7 @@ function startSupportNotice() {
   function schedule(delay = 30000) {
     clearTimeout(timer);
     if (!stopped) timer = setTimeout(() => {
-      if (document.visibilityState === 'visible' && started) check(); else schedule();
+      if (document.visibilityState === 'visible' && (started || state.blockedChecks === 1 || state.clearChecks === 1)) check(); else schedule();
     }, delay);
   }
   function sampleProbe() {
@@ -157,7 +157,10 @@ function startSupportNotice() {
       if (event.key === 'Tab') { event.preventDefault(); (button.disabled ? panel : button).focus({ preventScroll: true }); }
     }
   });
-  video.addEventListener('playing', () => { started = true; render(); if (Date.now() - lastCheckAt > 10000) check(); });
+  video.addEventListener('playing', () => {
+    started = true; render();
+    if (state.verdict === 'unknown' || state.blockedChecks === 1 || Date.now() - lastCheckAt > 10000) check();
+  });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && Date.now() - lastCheckAt > 10000) check();
   });

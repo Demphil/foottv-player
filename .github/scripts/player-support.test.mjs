@@ -50,6 +50,7 @@ test('support and banner updates never reconnect, mute, pause, or replace the me
   }
   const support = readFileSync(new URL('../../view-support.js', import.meta.url), 'utf8');
   assert.match(support, /document\.fullscreenElement/);
+  assert.match(support, /started \|\| state\.blockedChecks === 1 \|\| state\.clearChecks === 1/);
   const control = readFileSync(new URL('../../broadcast-control.js', import.meta.url), 'utf8');
   const strip = control.slice(control.indexOf('function refreshStrip('), control.indexOf('function preloadStrips('));
   assert.doesNotMatch(strip, /startNotice\(|progress\.|nextAt|firstDelay/);
@@ -61,7 +62,7 @@ test('all five viewing documents load the same corrected support and banner vers
     assert.match(html, /id="watch-support-panel"[^>]*data-blocks-video="true"/);
     assert.match(html, /يرجى تعطيل مانع الإعلانات لهذا الموقع لمتابعة المشاهدة/);
     for (const asset of ['view-support.js', 'view-support.css', 'broadcast-control.js', 'broadcast-notice.css']) {
-      assert.ok(html.includes(asset + '?v=20261130-support2'), file + ': ' + asset);
+      assert.ok(html.includes(asset + '?v=20261130-support3'), file + ': ' + asset);
     }
   }
 });
