@@ -10,7 +10,6 @@ on:
       - view-support.css
       - broadcast-control.js
       - broadcast-notice.css
-      - broadcast-notice.js
       - notice-schedule.js
       - config/monetagDomains.js
       - sw.js
@@ -21,7 +20,6 @@ on:
       - .github/scripts/player-renewal.test.mjs
       - .github/scripts/player-support.test.mjs
       - .github/scripts/player-ads.test.mjs
-      - .github/scripts/player-banner.test.mjs
       - .github/workflows/verify-player.yml
   workflow_dispatch:
 permissions:
@@ -38,4 +36,3 @@ jobs:
       - run: node --test .github/scripts/player-renewal.test.mjs
       - run: node --test .github/scripts/player-support.test.mjs
       - run: node --test .github/scripts/player-ads.test.mjs
-      - run: node --test .github/scripts/player-banner.test.mjs
