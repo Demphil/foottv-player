@@ -35,8 +35,8 @@
 .broadcast-notice[data-kind=banner][data-placement=bottom] { bottom: var(--notice-safe-offset, 56px); }
 .broadcast-notice[data-kind=banner][data-placement=source-bottom] { bottom: var(--notice-safe-offset, 0px); pointer-events: none; }
 .broadcast-notice[data-placement=source-bottom] .notice-banner { position: relative; background: transparent; pointer-events: none; }
-.broadcast-notice[data-placement=source-bottom] .notice-banner img { object-fit: cover; object-position: center 44%; }
-.broadcast-notice[data-placement=source-bottom] .notice-banner::after { content: ''; position: absolute; left: 1.3%; top: 8%; width: 18.8%; height: 84%; pointer-events: auto; }
+.broadcast-notice[data-placement=source-bottom] .notice-banner img { object-fit: contain; object-position: center; }
+.broadcast-notice[data-placement=source-bottom] .notice-banner::after { content: ''; position: absolute; left: 2.2%; top: 36%; width: 17%; height: 33%; pointer-events: auto; }
 .broadcast-notice[data-kind=banner][data-placement=top] { top: var(--notice-safe-offset, 56px); }
 .broadcast-notice[data-kind=banner] .notice-media, .broadcast-notice[data-kind=banner] .notice-copy { display: none !important; }
 .notice-banner { display: block; width: 100%; height: var(--notice-banner-height); line-height: 0; text-decoration: none; }

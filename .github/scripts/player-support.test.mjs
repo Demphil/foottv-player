@@ -62,7 +62,8 @@ test('all five viewing documents load the same corrected support and banner vers
     assert.match(html, /id="watch-support-panel"[^>]*data-blocks-video="true"/);
     assert.match(html, /يرجى تعطيل مانع الإعلانات لهذا الموقع لمتابعة المشاهدة/);
     for (const asset of ['view-support.js', 'view-support.css', 'broadcast-control.js', 'broadcast-notice.css']) {
-      assert.ok(html.includes(asset + '?v=20261130-support3'), file + ': ' + asset);
+      const version = asset.startsWith('broadcast-') ? '20261201-full-banner1' : '20261130-support3';
+      assert.ok(html.includes(asset + '?v=' + version), file + ': ' + asset);
     }
   }
 });
